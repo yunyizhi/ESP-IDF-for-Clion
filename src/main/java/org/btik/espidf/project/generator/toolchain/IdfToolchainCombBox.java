@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 
 import static com.jetbrains.cidr.cpp.toolchains.CPPToolSet.Kind.SYSTEM_UNIX_TOOLSET;
 import static com.jetbrains.cidr.cpp.toolchains.CPPToolSet.Kind.SYSTEM_WINDOWS_TOOLSET;
+import static org.btik.espidf.service.IdfEnvironmentService.IDF_PATH;
 import static org.btik.espidf.util.EnvironmentVarUtil.getIdfVersion;
 import static org.btik.espidf.util.I18nMessage.$i18nF;
 import static org.btik.espidf.util.ListCellRendererAttr.BLUE_ITALIC_SMALL_ATTRIBUTES;
@@ -109,12 +110,17 @@ public class IdfToolchainCombBox extends ComboBox<IdfToolchain> {
                     envFileNotIdfToolchains.add(toolchain);
                     return null;
                 }
+                Map<String, String> cachedEnv = cached.getEnv() == null ? new HashMap<>() : cached.getEnv();
+                // 兼容历史缓存：非 IDF 工具链曾被误标为 idf，缺少 IDF_PATH 时按非 IDF 处理
+                if (StringUtils.isEmpty(cachedEnv.get(IDF_PATH))) {
+                    envFileNotIdfToolchains.add(toolchain);
+                    return null;
+                }
                 IdfToolchain idfToolchain = new IdfToolchain(toolchain, cached.getIdfVersion(),
-                        cached.getIdfPath(), cached.getIdfToolsPath(),
-                        cached.getEnv() == null ? new HashMap<>() : cached.getEnv());
+                        cached.getIdfPath(), cached.getIdfToolsPath(), cachedEnv);
                 idfToolchain.setAdfPath(cached.getAdfPath());
                 if (!cached.isHasSubVersion()) {
-                    String version = getIdfVersion(cached.getEnv(), ModalTaskOwner.component(this), toolchain.getName());
+                    String version = getIdfVersion(cachedEnv, ModalTaskOwner.component(this), toolchain.getName());
                     idfToolchain.setIdfVersion(version);
                     cached.setIdfVersion(version, true);
                     cacheService.put(cached);

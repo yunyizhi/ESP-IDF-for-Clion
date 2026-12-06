@@ -228,6 +228,10 @@ public class EnvironmentVarUtil {
             return null;
         }
         String idfPath = env.get(IDF_PATH);
+        // 非 IDF 工具链（激活脚本未导出 IDF_PATH）没有可读的版本仓库，直接放弃
+        if (StringUtils.isEmpty(idfPath)) {
+            return null;
+        }
         GeneralCommandLine readVersion = new GeneralCommandLine()
                 .withEnvironment(env)
                 .withExePath(git)

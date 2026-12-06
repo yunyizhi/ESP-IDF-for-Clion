@@ -152,15 +152,20 @@ public class IdfEnvironmentServiceImpl implements IdfEnvironmentService {
             return;
         }
         IdfToolchainCacheEntry entry = new IdfToolchainCacheEntry();
-        entry.setIdf(true);
+        // 只有导出了 IDF_PATH 的才是 ESP-IDF 工具链；BK 等其他 SDK 的激活脚本也会走到这里
+        String idfPath = rawEnv.get(IDF_PATH);
+        boolean idf = StringUtils.isNotEmpty(idfPath);
+        entry.setIdf(idf);
         entry.setEnvFile(environment);
         entry.setStamp(stamp);
         entry.setEnv(rawEnv);
         entry.setName(toolchain.getName());
-        entry.setIdfVersion(rawEnv.get(ESP_IDF_VERSION), false);
-        entry.setIdfPath(rawEnv.get(IDF_PATH));
-        entry.setIdfToolsPath(rawEnv.get(IDF_TOOLS_PATH));
-        entry.setAdfPath(rawEnv.get(ADF_PATH));
+        if (idf) {
+            entry.setIdfVersion(rawEnv.get(ESP_IDF_VERSION), false);
+            entry.setIdfPath(idfPath);
+            entry.setIdfToolsPath(rawEnv.get(IDF_TOOLS_PATH));
+            entry.setAdfPath(rawEnv.get(ADF_PATH));
+        }
         ApplicationManager.getApplication().getService(IdfToolchainCacheService.class).put(entry);
     }
 
