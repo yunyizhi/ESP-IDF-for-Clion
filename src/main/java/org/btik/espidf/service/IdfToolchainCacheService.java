@@ -1,10 +1,13 @@
 package org.btik.espidf.service;
 
+import com.intellij.execution.ExecutionException;
 import com.intellij.platform.ide.progress.ModalTaskOwner;
 import com.jetbrains.cidr.cpp.toolchains.CPPToolchains;
 import org.btik.espidf.conf.IdfToolchainCacheEntry;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
+import java.io.IOException;
 
 /**
  * 应用（插件）级工具链环境缓存服务：将工具链激活脚本读取到的环境变量与展示信息
@@ -33,10 +36,13 @@ public interface IdfToolchainCacheService {
      *
      * @param toolchain 待构建的工具链（须含环境变量文件）
      * @param owner     模态进度宿主（组件或项目），用于展示读取进度
-     * @return 构建好的缓存条目；脚本不可读或无 environment 时返回 null
+     * @return 构建好的缓存条目（含非 ESP-IDF 工具链的标记）
+     * @throws IOException 未配置脚本、脚本不存在、不可读或读取脚本环境失败
+     * @throws ExecutionException 脚本无法执行或不受支持
      */
-    @Nullable
-    IdfToolchainCacheEntry buildAndCache(@NotNull CPPToolchains.Toolchain toolchain, @NotNull ModalTaskOwner owner);
+    @NotNull
+    IdfToolchainCacheEntry buildAndCache(@NotNull CPPToolchains.Toolchain toolchain, @NotNull ModalTaskOwner owner)
+            throws IOException, ExecutionException;
 
     /**
      * 丢弃所有工具链环境变量缓存并逐一重新构建。仅重建插件级缓存，不修改任何已打开项目的环境变量。

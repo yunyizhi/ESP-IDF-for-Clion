@@ -18,6 +18,7 @@ import com.intellij.ui.components.JBPanel;
 import com.intellij.uiDesigner.core.GridLayoutManager;
 import com.jetbrains.cidr.cpp.toolchains.CPPToolchains;
 import org.apache.commons.lang3.StringUtils;
+import org.btik.espidf.conf.IdfToolchainCacheEntry;
 import org.btik.espidf.conf.LastChosenIdfToolchain;
 import org.btik.espidf.service.IdfSysConfService;
 import org.btik.espidf.service.IdfToolchainCacheService;
@@ -202,10 +203,10 @@ public class IdfProjectSettingsStep<T> extends ProjectSettingsStepBase<T> {
             if (customScript.getExitCode() != CustomScriptDialog.OK_EXIT_CODE) {
                 return;
             }
-            String scriptPath = customScript.getScriptPath();
+            IdfToolchainCacheEntry validatedEntry = customScript.getValidatedEntry();
             String toolChainName = customScript.getToolChainName();
-            CPPToolchains.Toolchain toolchain = ToolChainTool.newEnvToolChain(scriptPath, toolChainName);
-            idfToolchainCombBox.selectToolchain(toolchain);
+            CPPToolchains.Toolchain toolchain = ToolChainTool.newEnvToolChain(validatedEntry.getEnvFile(), toolChainName);
+            idfToolchainCombBox.selectToolchain(toolchain, validatedEntry);
         }
     }
 }

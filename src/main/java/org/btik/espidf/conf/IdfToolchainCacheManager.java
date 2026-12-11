@@ -3,6 +3,7 @@ package org.btik.espidf.conf;
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
 import com.google.gson.reflect.TypeToken;
+import com.intellij.execution.ExecutionException;
 import com.intellij.notification.NotificationType;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.PathManager;
@@ -10,7 +11,6 @@ import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.platform.ide.progress.ModalTaskOwner;
 import com.jetbrains.cidr.cpp.toolchains.CPPToolchains;
 import org.apache.commons.lang3.StringUtils;
-import org.btik.espidf.service.IdfEnvironmentService;
 import org.btik.espidf.service.IdfToolchainCacheService;
 import org.btik.espidf.util.EnvironmentVarUtil;
 import org.btik.espidf.util.ToolChainTool;
@@ -20,9 +20,11 @@ import org.jetbrains.annotations.Nullable;
 import java.io.IOException;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
-import java.util.List;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -99,35 +101,32 @@ public class IdfToolchainCacheManager implements IdfToolchainCacheService {
     }
 
     @Override
-    @Nullable
-    public IdfToolchainCacheEntry buildAndCache(@NotNull CPPToolchains.Toolchain toolchain, @NotNull ModalTaskOwner owner) {
+    @NotNull
+    public IdfToolchainCacheEntry buildAndCache(@NotNull CPPToolchains.Toolchain toolchain, @NotNull ModalTaskOwner owner)
+            throws IOException, ExecutionException {
         String envFile = toolchain.getEnvironment();
-        if (StringUtils.isEmpty(envFile)) {
-            return null;
-        }
-        // 无法校验新鲜度（脚本缺失/异常）时不构建，交由调用方决定是否重试
-        String stamp = computeStamp(envFile);
-        if (stamp == null) {
-            return null;
-        }
+        String stamp = requireScriptStamp(envFile);
         Map<String, String> rawEnv = ToolChainTool.toolChainEnvByOwner(toolchain, owner);
+        IdfToolchainCacheEntry entry = createEntry(envFile, stamp, toolchain.getName(), rawEnv, owner);
+        put(entry);
+        return entry;
+    }
+
+    /** 根据已读取的环境构建条目，调用方可在确认后再写入缓存。 */
+    public static IdfToolchainCacheEntry createEntry(String envFile, String stamp, String name,
+                                                     Map<String, String> rawEnv, ModalTaskOwner owner) {
         String idfPath = rawEnv.get(IDF_PATH);
-        IdfToolchainCacheEntry entry;
-        if (StringUtils.isEmpty(idfPath)) {
-            // 无 IDF_PATH：非 ESP-IDF 工具链，记录标记避免反复试探
-            entry = new IdfToolchainCacheEntry(toolchain.getName(), null, null, null);
-            entry.setIdf(false);
-        } else {
-            String idfToolsPath = rawEnv.get(IDF_TOOLS_PATH);
-            String version = EnvironmentVarUtil.getIdfVersion(rawEnv, owner, toolchain.getName());
-            entry = new IdfToolchainCacheEntry(toolchain.getName(), version, idfPath, idfToolsPath);
+        IdfToolchainCacheEntry entry = new IdfToolchainCacheEntry(name, null, null, null);
+        if (StringUtils.isNotEmpty(idfPath)) {
             entry.setIdf(true);
+            entry.setIdfPath(idfPath);
+            entry.setIdfToolsPath(rawEnv.get(IDF_TOOLS_PATH));
             entry.setAdfPath(rawEnv.get(ADF_PATH));
+            entry.setIdfVersion(EnvironmentVarUtil.getIdfVersion(rawEnv, owner, name), true);
         }
         entry.setEnvFile(envFile);
         entry.setStamp(stamp);
         entry.setEnv(rawEnv);
-        put(entry);
         return entry;
     }
 
@@ -165,18 +164,32 @@ public class IdfToolchainCacheManager implements IdfToolchainCacheService {
      */
     @Nullable
     public static String computeStamp(@Nullable String envFile) {
-        if (StringUtils.isEmpty(envFile)) {
+        try {
+            return requireScriptStamp(envFile);
+        } catch (ScriptFileException e) {
             return null;
+        }
+    }
+
+    public static String requireScriptStamp(@Nullable String envFile) throws ScriptFileException {
+        if (StringUtils.isEmpty(envFile)) {
+            throw new ScriptFileException("No environment script configured", null);
         }
         try {
             Path path = Path.of(envFile);
-            if (!Files.exists(path)) {
-                return null;
+            BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class);
+            if (attributes.isRegularFile() && Files.isReadable(path)) {
+                return attributes.lastModifiedTime().toMillis() + "_" + attributes.size();
             }
-            return Files.getLastModifiedTime(path).toMillis() + "_" + Files.size(path);
-        } catch (Exception e) {
-            LOG.warn("compute toolchain env stamp failed: " + envFile, e);
-            return null;
+        } catch (IOException | InvalidPathException | SecurityException e) {
+            throw new ScriptFileException("Could not read environment script: " + envFile, e);
+        }
+        throw new ScriptFileException("Environment script is not a readable file: " + envFile, null);
+    }
+
+    public static class ScriptFileException extends IOException {
+        private ScriptFileException(String message, @Nullable Throwable cause) {
+            super(message, cause);
         }
     }
 
