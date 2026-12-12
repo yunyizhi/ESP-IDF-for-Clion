@@ -2,6 +2,7 @@ package org.btik.espidf.util;
 
 import com.intellij.execution.ExecutionException;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Computable;
 import com.intellij.openapi.util.text.StringUtil;
@@ -19,6 +20,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.*;
+import java.io.File;
 import java.io.IOException;
 import java.util.*;
 import java.util.List;
@@ -31,6 +33,7 @@ import static org.btik.espidf.util.I18nMessage.$i18nF;
 import static org.btik.espidf.util.OsUtil.IS_WINDOWS;
 
 public class ToolChainTool {
+    private static final Logger LOG = Logger.getInstance(ToolChainTool.class);
 
     public static CPPToolchains.Toolchain findToolchainByEnvFile(String envFileName) {
         return ApplicationManager.getApplication().runReadAction((Computable<CPPToolchains.Toolchain>)
@@ -67,8 +70,7 @@ public class ToolChainTool {
     }
 
     public static CPPToolchains.Toolchain newEnvToolChain(String envFile, @Nullable String name) {
-        CPPToolchains.Toolchain idfToolChain = new CPPToolchains.Toolchain(OS.CURRENT);
-        idfToolChain.setToolSetKind(IS_WINDOWS ? CPPToolSet.Kind.SYSTEM_WINDOWS_TOOLSET : CPPToolSet.Kind.SYSTEM_UNIX_TOOLSET);
+        CPPToolchains.Toolchain idfToolChain = createLocalToolchain();
         if (StringUtils.isEmpty(name)) {
             name = generateToolChainName(envFile);
         }
@@ -82,6 +84,26 @@ public class ToolChainTool {
                 }
         );
         return idfToolChain;
+    }
+
+    public static Map<String, String> readLocalEnvironmentScript(String envFile, String name, ModalTaskOwner owner)
+            throws IOException, ExecutionException {
+        CPPToolchains.Toolchain toolchain = createLocalToolchain();
+        toolchain.setName(name);
+        toolchain.setEnvironment(envFile);
+        return toolChainEnvByOwner(toolchain, owner);
+    }
+
+    public static String environmentLoadErrorMessage(@Nullable String scriptPath, Exception error, String messageKey) {
+        LOG.warn("Could not load ESP-IDF environment from " + scriptPath, error);
+        String fileName = scriptPath == null ? "" : new File(scriptPath).getName();
+        return $i18nF(messageKey, fileName);
+    }
+
+    private static CPPToolchains.Toolchain createLocalToolchain() {
+        CPPToolchains.Toolchain toolchain = new CPPToolchains.Toolchain(OS.CURRENT);
+        toolchain.setToolSetKind(IS_WINDOWS ? CPPToolSet.Kind.SYSTEM_WINDOWS_TOOLSET : CPPToolSet.Kind.SYSTEM_UNIX_TOOLSET);
+        return toolchain;
     }
 
     public static String toolchainNameRename(String name) {
@@ -114,19 +136,31 @@ public class ToolChainTool {
                 new HashMap<>());
     }
 
-    public static Map<String, String> toolChainEnvByOwner(CPPToolchains.Toolchain toolchain, ModalTaskOwner owner) {
-        return TasksKt.runWithModalProgressBlocking(owner,
+    public static Map<String, String> toolChainEnvByOwner(CPPToolchains.Toolchain toolchain, ModalTaskOwner owner)
+            throws IOException, ExecutionException {
+        EnvironmentReadResult result = TasksKt.runWithModalProgressBlocking(owner,
                 $i18nF("esp.idf.read.envs", toolchain.getName()),
                 TaskCancellation.nonCancellable(), (scope, continuation) -> {
                     try {
-                        return toolChainEnv(toolchain);
-                    } catch (IOException | com.intellij.execution.ExecutionException e) {
-                        throw new RuntimeException(e);
+                        return new EnvironmentReadResult(toolChainEnv(toolchain), null);
+                    } catch (IOException | ExecutionException e) {
+                        return new EnvironmentReadResult(null, e);
                     }
                 });
+        if (result.error() instanceof IOException e) {
+            throw e;
+        }
+        if (result.error() instanceof ExecutionException e) {
+            throw e;
+        }
+        return result.environment();
     }
 
-    public static Map<String, String> toolChainEnvByComp(CPPToolchains.Toolchain toolchain, Component component) {
+    private record EnvironmentReadResult(Map<String, String> environment, Exception error) {
+    }
+
+    public static Map<String, String> toolChainEnvByComp(CPPToolchains.Toolchain toolchain, Component component)
+            throws IOException, ExecutionException {
         return toolChainEnvByOwner(toolchain, ModalTaskOwner.component(component));
     }
 
