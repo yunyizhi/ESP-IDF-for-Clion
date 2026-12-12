@@ -100,38 +100,34 @@ tasks {
     }
 }
 
-tasks.register<Delete>("unzipWebHelpAndPreserveXsd") {
-    val docsDir = file("./docs")
-    delete(fileTree(docsDir) {
-        include("**/*")
-        exclude("**/*.xsd")
-    })
+// ---------- 文档（VitePress） ----------
+// 用户指导手册在 docs/，由 GitHub Actions 构建并发布到 GitHub Pages，产物不入库。
+val docsDir = layout.projectDirectory.dir("docs")
+val docsNpmCommand = if (System.getProperty("os.name").lowercase().contains("win")) "npm.cmd" else "npm"
 
-    finalizedBy("actuallyUnzipWebHelp")
+tasks.register<Exec>("docsInstall") {
+    group = "docs"
+    description = "Run npm install in docs/"
+    workingDir = docsDir.asFile
+    commandLine(docsNpmCommand, "install")
+    inputs.file(docsDir.file("package.json"))
+    outputs.dir(docsDir.dir("node_modules"))
 }
 
-tasks.register<Copy>("actuallyUnzipWebHelp") {
-    mustRunAfter("unzipWebHelpAndPreserveXsd")
-
-    val zipFile = file("./doc_source/webHelpESPIDF2-all.zip")
-    val docsDir = file("./docs")
-
-    from(zipTree(zipFile))
-    into(docsDir)
-    inputs.file(zipFile)
-    outputs.dir(docsDir)
-
-    doFirst {
-        logger.lifecycle("Unzipping ${zipFile.name} into ${docsDir.absolutePath}")
-    }
+tasks.register<Exec>("docsDev") {
+    group = "docs"
+    description = "Start the docs dev server (http://localhost:5173)"
+    workingDir = docsDir.asFile
+    commandLine(docsNpmCommand, "run", "dev")
 }
 
-
-tasks.register("updateDocs") {
-    group = "custom"
-    description = "Cleans docs dir (preserving XSDs) and then unpacks the latest web help zip"
-
-    dependsOn("unzipWebHelpAndPreserveXsd", "actuallyUnzipWebHelp")
+tasks.register<Exec>("docsBuild") {
+    group = "docs"
+    description = "Build the docs site into docs/.vitepress/dist"
+    dependsOn("docsInstall")
+    workingDir = docsDir.asFile
+    commandLine(docsNpmCommand, "run", "build")
+    outputs.dir(docsDir.dir(".vitepress/dist"))
 }
 
 // ---------- Vite Frontend Build ----------

@@ -9,7 +9,7 @@
 
 ## 文档
 
-[ESP-IDF-for-Clion](https://yunyizhi.github.io/ESP-IDF-for-Clion/home.html)
+[ESP-IDF-for-Clion](https://yunyizhi.github.io/ESP-IDF-for-Clion/)
 
 ### 功能
 

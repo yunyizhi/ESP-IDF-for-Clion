@@ -38,9 +38,15 @@ src/main/resources/web/
 web-size/node_modules/
 /web-size/package-lock.json
 
-# ---------- 文档（Writerside） ----------
-# 站点产物 docs/ 需要入库；中间归档由运行配置生成，不入库
-/doc_source/webHelpESPIDF2-all.zip
+# ---------- 文档（VitePress） ----------
+# docs/ 下的 Markdown 与 docs/public 是源文件，需要入库；
+# 站点产物由 GitHub Actions 构建发布，不入库
+docs/node_modules/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+# IDE 自动探测依赖时生成的 pnpm 文件；本项目统一用 npm（CI 走 npm ci）
+docs/pnpm-lock.yaml
+docs/pnpm-workspace.yaml
 
 # ---------- CodeBuddy 本地计划文件 ----------
 /.codebuddy/plans/esp-tasks-profile-vars_e6fb61f9.md
