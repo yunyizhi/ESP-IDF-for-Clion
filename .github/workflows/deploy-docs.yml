@@ -2,7 +2,8 @@ name: Deploy docs to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    # 仓库默认分支是 dev（同时兼容默认分支为 main 的 fork）
+    branches: [dev, main]
     # 只发布用户指导手册；站点由 CI 构建，产物不入库。
     paths:
       - 'docs/**'

@@ -59,7 +59,7 @@ git commit -m "docs: 更新 xxx 文档" -m "说明本次改了什么"
 git push
 ```
 
-推送到 `main` 且改动命中 `docs/**` 时，`.github/workflows/deploy-docs.yml` 会构建并发布到 Pages。
+推送到 `dev`（或 `main`）且改动命中 `docs/**` 时，`.github/workflows/deploy-docs.yml` 会构建并发布到 Pages。
 也可在 Actions 页面手动 `workflow_dispatch`。
 
 **不要提交**这些（生成物或依赖）：
@@ -76,18 +76,22 @@ git push
 ## 三、常见问题
 
 1. **只改了 md，GitHub Pages 为什么没变？**
-   站点只在 Actions 构建成功后更新；确认提交推到了 `main`，并查看 `Deploy docs to GitHub Pages` 工作流是否成功。
+   站点只在 Actions 构建成功后更新；确认提交已推送到默认分支 `dev`（或 `main`），并查看 `Deploy docs to GitHub Pages` 工作流是否成功。
 
-2. **新增一篇页面**
+2. **页面没有样式、图片全部 404、`:::` 原样显示？**
+   说明 Pages 仍然用「Deploy from a branch」发布：GitHub 让 Jekyll 直接把 `docs/` 里的 Markdown 渲染成页面，VitePress 的 CSS 与 `base` 前缀都不会生效（页面 HTML 里能看到 `generator: Jekyll`）。
+   到仓库 Settings → Pages → Build and deployment → Source 选择 **GitHub Actions**，再重跑工作流即可，该设置只需改一次。
+
+3. **新增一篇页面**
    在 `docs/` 下新建 md，并在 `docs/.vitepress/config.mts` 的 `themeConfig.sidebar` 里加入条目，否则页面能访问但不会出现在侧边栏。
 
-3. **图片放哪、怎么引用**
+4. **图片放哪、怎么引用**
    放到 `docs/public/images/`，正文写 `![说明](/images/xxx.png)`；构建时会自动加上 `base` 前缀。文件名避免空格与中文。
 
-4. **页面上的自定义锚点**
+5. **页面上的自定义锚点**
    VitePress 用 `### 标题 {#anchor}` 语法（原 Writerside 的 `{id="anchor"}` 已全部转换）。
 
-5. **多命令示例怎么排版**
+6. **多命令示例怎么排版**
    同一段命令的多种写法用 VitePress 的 `::: code-group` 代码分组（原 Writerside `<tabs>`），例如：
 
    ```md
@@ -105,7 +109,7 @@ git push
    :::
    ```
 
-6. **构建可以离线跑吗？**
+7. **构建可以离线跑吗？**
    不能。`npm install` / `npm ci` 需要网络（首次安装依赖、CI 拉取依赖均走 npm registry）。
 
 ---
