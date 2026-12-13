@@ -11,11 +11,11 @@ import com.intellij.openapi.ui.VerticalFlowLayout;
 import com.intellij.ui.SimpleColoredComponent;
 import com.intellij.ui.SimpleTextAttributes;
 import com.intellij.ui.components.JBPanel;
-import com.intellij.util.ui.JBUI;
 import org.apache.commons.lang3.StringUtils;
 import org.btik.espidf.ui.componets.DisabledEditor;
 import org.btik.espidf.ui.componets.GridPanel;
 import org.btik.espidf.ui.componets.TextFieldFileChooser;
+import org.btik.espidf.ui.componets.TwoLineListCellRenderer;
 import org.btik.espidf.util.UIUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -23,6 +23,7 @@ import org.jspecify.annotations.NonNull;
 
 import javax.swing.*;
 import java.awt.*;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -35,6 +36,7 @@ import static org.btik.espidf.ui.componets.SelectedItemListener.selectedListener
 import static org.btik.espidf.util.I18nMessage.$i18n;
 import static org.btik.espidf.util.I18nMessage.$i18nF;
 import static org.btik.espidf.util.ListCellRendererAttr.GRAY_ITALIC_SMALL_ATTRIBUTES;
+import static org.btik.espidf.util.OsUtil.IS_WINDOWS;
 
 public class EimDialog extends ToolchainImportDialog {
     private static final String EIM_IDF_JSON = "eim_idf.json";
@@ -70,15 +72,9 @@ public class EimDialog extends ToolchainImportDialog {
         eimIdfItemInfoComboBox.setEditor(new DisabledEditor());
         eimIdfItemInfoComboBox.setLightWeightPopupEnabled(true);
         bindDocChange(eimToolsFolderBrowserButton, e -> refreshIdfs());
-        eimIdfItemInfoComboBox.addItemListener(selectedListener(e -> {
-            Object item = e.getItem();
-            if (!(item instanceof EimIdfItemInfo eimIdfItemInfo)) {
-                return;
-            }
-            if (StringUtils.isEmpty(toolChainName.getText())) {
-                toolChainName.setText("ESP-IDF " + eimIdfItemInfo.name());
-            }
-        }));
+        initDefaultEimJson();
+        syncToolChainName();
+        eimIdfItemInfoComboBox.addItemListener(selectedListener(e -> syncToolChainName()));
         UIUtils.setWidth(eimIdfItemInfoComboBox, 300);
         panel.add(gridPanel, BorderLayout.WEST);
         UIUtils.setWidth(gridPanel, 500);
@@ -120,6 +116,57 @@ public class EimDialog extends ToolchainImportDialog {
             return null;
         }
         return StringUtils.trim(eimIdfItemInfo.activationScript());
+    }
+
+    /**
+     * 默认定位 EIM 工具目录；若目录下（或其父目录下）已存在 eim_idf.json，则直接选中该文件。
+     */
+    private void initDefaultEimJson() {
+        File toolsDir = eimDefaultToolsDir();
+        eimToolsFolderBrowserButton.setRootDir(toolsDir);
+        File eimJson = findEimJson(toolsDir);
+        if (eimJson != null) {
+            eimToolsFolderBrowserButton.setText(eimJson.getAbsolutePath());
+        }
+    }
+
+    private static @Nullable File eimDefaultToolsDir() {
+        String idfToolsPath = System.getenv("IDF_TOOLS_PATH");
+        if (StringUtils.isNotBlank(idfToolsPath)) {
+            File dir = new File(idfToolsPath);
+            return dir.isDirectory() ? dir : null;
+        }
+        File dir = IS_WINDOWS
+                ? new File("C:\\Espressif\\tools")
+                : new File(System.getProperty("user.home"), ".espressif" + File.separator + "tools");
+        return dir.isDirectory() ? dir : null;
+    }
+
+    private static @Nullable File findEimJson(@Nullable File toolsDir) {
+        if (toolsDir == null) {
+            return null;
+        }
+        File inToolsDir = new File(toolsDir, EIM_IDF_JSON);
+        if (inToolsDir.isFile()) {
+            return inToolsDir;
+        }
+        // EIM 也可能把安装记录写在 tools 的父目录，如 ~/.espressif/eim_idf.json
+        File parentDir = toolsDir.getParentFile();
+        if (parentDir == null) {
+            return null;
+        }
+        File alongsideToolsDir = new File(parentDir, EIM_IDF_JSON);
+        return alongsideToolsDir.isFile() ? alongsideToolsDir : null;
+    }
+
+    private void syncToolChainName() {
+        Object item = eimIdfItemInfoComboBox.getSelectedItem();
+        if (!(item instanceof EimIdfItemInfo eimIdfItemInfo)) {
+            return;
+        }
+        if (StringUtils.isEmpty(toolChainName.getText())) {
+            toolChainName.setText("ESP-IDF " + eimIdfItemInfo.name());
+        }
     }
 
     private void refreshIdfs() {
@@ -189,37 +236,25 @@ public class EimDialog extends ToolchainImportDialog {
     }
 
 
-    public static class EimItemListCellRenderer implements ListCellRenderer<EimIdfItemInfo> {
+    public static class EimItemListCellRenderer extends TwoLineListCellRenderer<EimIdfItemInfo> {
 
         @Override
-        public Component getListCellRendererComponent(JList<? extends EimIdfItemInfo> list, EimIdfItemInfo idfInfo, int index, boolean isSelected, boolean cellHasFocus) {
-            if (idfInfo == null) {
-                return new JPanel(new BorderLayout());
+        protected void appendPrimary(SimpleColoredComponent component, EimIdfItemInfo value) {
+            component.append(value.name(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
+        }
+
+        @Override
+        protected boolean appendSecondary(SimpleColoredComponent component, EimIdfItemInfo value) {
+            if (StringUtils.isEmpty(value.path())) {
+                return false;
             }
-            JPanel panel = new JPanel(new BorderLayout());
-            panel.getAccessibleContext().setAccessibleName(idfInfo.name());
-            panel.setOpaque(true);
-            panel.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
+            component.append(value.path(), GRAY_ITALIC_SMALL_ATTRIBUTES);
+            return true;
+        }
 
-            Color bg = isSelected ? list.getSelectionBackground() : list.getBackground();
-            panel.setBackground(bg);
-
-            SimpleColoredComponent primary = new SimpleColoredComponent();
-            primary.setOpaque(false); // 透明背景，继承 panel 背景
-            primary.setIpad(JBUI.emptyInsets());
-            primary.append(idfInfo.name(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
-            SimpleColoredComponent secondary = new SimpleColoredComponent();
-            secondary.setOpaque(false);
-            secondary.setIpad(JBUI.emptyInsets()); // 更小内边距
-            secondary.append(StringUtils.defaultString(idfInfo.path()), GRAY_ITALIC_SMALL_ATTRIBUTES);
-            JPanel textPanel = new JPanel();
-            textPanel.setLayout(new BoxLayout(textPanel, BoxLayout.Y_AXIS));
-            textPanel.setOpaque(false);
-            textPanel.add(primary);
-            textPanel.add(secondary);
-
-            panel.add(textPanel, BorderLayout.CENTER);
-            return panel;
+        @Override
+        protected @Nullable String accessibleName(EimIdfItemInfo value) {
+            return value.name();
         }
     }
 }

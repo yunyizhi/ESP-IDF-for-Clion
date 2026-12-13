@@ -6,18 +6,18 @@ import com.intellij.platform.ide.progress.ModalTaskOwner;
 import com.intellij.ui.PopupMenuListenerAdapter;
 import com.intellij.ui.SimpleColoredComponent;
 import com.intellij.ui.SimpleTextAttributes;
-import com.intellij.util.ui.JBUI;
 import com.jetbrains.cidr.cpp.toolchains.CPPToolchains;
 import org.apache.commons.lang3.StringUtils;
 import org.btik.espidf.conf.IdfToolchainCacheEntry;
 import org.btik.espidf.conf.IdfToolchainCacheManager;
 import org.btik.espidf.service.IdfToolchainCacheService;
 import org.btik.espidf.ui.componets.DisabledEditor;
+import org.btik.espidf.ui.componets.TwoLineListCellRenderer;
 import org.btik.espidf.util.ToolChainTool;
+import org.jetbrains.annotations.Nullable;
 
 import javax.swing.*;
 import javax.swing.event.PopupMenuEvent;
-import java.awt.*;
 import java.util.*;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -168,43 +168,31 @@ public class IdfToolchainCombBox extends ComboBox<IdfToolchain> {
         setSelectedItem(idfToolchain);
     }
 
-    public static class IdfToolchainListCellRenderer implements ListCellRenderer<IdfToolchain> {
+    public static class IdfToolchainListCellRenderer extends TwoLineListCellRenderer<IdfToolchain> {
 
         @Override
-        public Component getListCellRendererComponent(JList<? extends IdfToolchain> list, IdfToolchain idfInfo, int index, boolean isSelected, boolean cellHasFocus) {
-            if (idfInfo == null) {
-                return new JPanel(new BorderLayout());
-            }
-            JPanel panel = new JPanel(new BorderLayout());
-            panel.getAccessibleContext().setAccessibleName(idfInfo.getName());
-            panel.setOpaque(true);
-            panel.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
+        protected void appendPrimary(SimpleColoredComponent component, IdfToolchain value) {
+            component.append(value.getName(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
+            component.append(" ", SimpleTextAttributes.REGULAR_ATTRIBUTES);
+            component.append(StringUtils.defaultString(value.getIdfVersion()), BLUE_ITALIC_SMALL_ATTRIBUTES);
+        }
 
-            Color bg = isSelected ? list.getSelectionBackground() : list.getBackground();
-            panel.setBackground(bg);
-
-            SimpleColoredComponent primary = new SimpleColoredComponent();
-            primary.setOpaque(false); // 透明背景，继承 panel 背景
-            primary.setIpad(JBUI.emptyInsets());
-            primary.append(idfInfo.getName(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
-            primary.append(" ", SimpleTextAttributes.REGULAR_ATTRIBUTES);
-            primary.append(idfInfo.getIdfVersion(), BLUE_ITALIC_SMALL_ATTRIBUTES);
-            SimpleColoredComponent secondary = new SimpleColoredComponent();
-            secondary.setOpaque(false);
-            secondary.setIpad(JBUI.emptyInsets()); // 更小内边距
-            String path = idfInfo.getAdfPath(); // 优先展示 ADF 路径
+        @Override
+        protected boolean appendSecondary(SimpleColoredComponent component, IdfToolchain value) {
+            String path = value.getAdfPath(); // 优先展示 ADF 路径
             if (StringUtils.isEmpty(path)) {
-                path = idfInfo.getIdfPath();
+                path = value.getIdfPath();
             }
-            secondary.append(path, GRAY_ITALIC_SMALL_ATTRIBUTES);
-            JPanel textPanel = new JPanel();
-            textPanel.setLayout(new BoxLayout(textPanel, BoxLayout.Y_AXIS));
-            textPanel.setOpaque(false);
-            textPanel.add(primary);
-            textPanel.add(secondary);
+            if (StringUtils.isEmpty(path)) {
+                return false;
+            }
+            component.append(path, GRAY_ITALIC_SMALL_ATTRIBUTES);
+            return true;
+        }
 
-            panel.add(textPanel, BorderLayout.CENTER);
-            return panel;
+        @Override
+        protected @Nullable String accessibleName(IdfToolchain value) {
+            return value.getName();
         }
     }
 }

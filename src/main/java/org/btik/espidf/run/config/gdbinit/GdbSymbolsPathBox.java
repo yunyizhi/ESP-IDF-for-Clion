@@ -4,13 +4,15 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.ui.SimpleColoredComponent;
 import com.intellij.ui.SimpleTextAttributes;
-import com.intellij.util.ui.JBUI;
+import org.apache.commons.lang3.StringUtils;
 import org.btik.espidf.service.IdfProjectConfigService;
 import org.btik.espidf.state.model.IdfProfileInfo;
+import org.btik.espidf.ui.componets.TwoLineListCellRenderer;
 
 import static org.btik.espidf.util.ListCellRendererAttr.*;
 
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import javax.swing.*;
 import javax.swing.event.PopupMenuEvent;
@@ -69,41 +71,24 @@ public class GdbSymbolsPathBox extends ComboBox<GdbInitProfileInfo> {
     }
 
 
-    static class GdbInitProfileInfoRenderer implements ListCellRenderer<GdbInitProfileInfo> {
-
+    static class GdbInitProfileInfoRenderer extends TwoLineListCellRenderer<GdbInitProfileInfo> {
 
         @Override
-        public Component getListCellRendererComponent(JList<? extends GdbInitProfileInfo> list, GdbInitProfileInfo value, int index, boolean isSelected, boolean cellHasFocus) {
-            JPanel panel = new JPanel(new BorderLayout());
-            panel.getAccessibleContext().setAccessibleName(value.path());
-            panel.setOpaque(true);
-            panel.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
+        protected void appendPrimary(SimpleColoredComponent component, GdbInitProfileInfo value) {
+            component.append(value.path(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
+        }
 
-            Color bg = isSelected ? list.getSelectionBackground() : list.getBackground();
-            panel.setBackground(bg);
+        @Override
+        protected boolean appendSecondary(SimpleColoredComponent component, GdbInitProfileInfo value) {
+            component.append(StringUtils.defaultString(value.target()), GRAY_ITALIC_SMALL_ATTRIBUTES);
+            component.append(" ");
+            component.append(StringUtils.defaultString(value.profileName()), GRAY_ITALIC_SMALL_ATTRIBUTES);
+            return true;
+        }
 
-            SimpleColoredComponent primary = new SimpleColoredComponent();
-            primary.setOpaque(false); // 透明背景，继承 panel 背景
-            primary.setIpad(JBUI.emptyInsets());
-            primary.append(value.path(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
-            SimpleColoredComponent secondary = new SimpleColoredComponent();
-            secondary.setOpaque(false);
-            secondary.setIpad(JBUI.emptyInsets()); // 更小内边距
-
-            secondary.append(value.target(), GRAY_ITALIC_SMALL_ATTRIBUTES);
-            secondary.append(" ");
-            secondary.append(value.profileName(), GRAY_ITALIC_SMALL_ATTRIBUTES);
-
-            JPanel textPanel = new JPanel();
-            textPanel.setLayout(new BoxLayout(textPanel, BoxLayout.Y_AXIS));
-            textPanel.setOpaque(false);
-            textPanel.add(primary);
-            textPanel.add(secondary);
-
-            panel.add(textPanel, BorderLayout.CENTER);
-
-
-            return panel;
+        @Override
+        protected @Nullable String accessibleName(GdbInitProfileInfo value) {
+            return value.path();
         }
     }
 

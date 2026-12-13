@@ -3,11 +3,10 @@ package org.btik.espidf.project.generator.idfenv;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.ui.SimpleColoredComponent;
 import com.intellij.ui.SimpleTextAttributes;
-import com.intellij.util.ui.JBUI;
+import org.apache.commons.lang3.StringUtils;
 import org.btik.espidf.ui.componets.DisabledEditor;
-
-import javax.swing.*;
-import java.awt.*;
+import org.btik.espidf.ui.componets.TwoLineListCellRenderer;
+import org.jetbrains.annotations.Nullable;
 
 import static org.btik.espidf.util.ListCellRendererAttr.GRAY_ITALIC_SMALL_ATTRIBUTES;
 
@@ -19,37 +18,25 @@ public class IdfEnvComboBox extends ComboBox<IdfEnvConf> {
 
     }
 
-    static class IdfEnvCellRenderer implements ListCellRenderer<IdfEnvConf> {
+    static class IdfEnvCellRenderer extends TwoLineListCellRenderer<IdfEnvConf> {
 
         @Override
-        public Component getListCellRendererComponent(JList<? extends IdfEnvConf> list, IdfEnvConf idfEnvConf, int index, boolean isSelected, boolean cellHasFocus) {
-            if (idfEnvConf == null) {
-                return new JPanel(new BorderLayout());
+        protected void appendPrimary(SimpleColoredComponent component, IdfEnvConf value) {
+            component.append(value.getPath(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
+        }
+
+        @Override
+        protected boolean appendSecondary(SimpleColoredComponent component, IdfEnvConf value) {
+            if (StringUtils.isEmpty(value.getVersion())) {
+                return false;
             }
-            JPanel panel = new JPanel(new BorderLayout());
-            panel.getAccessibleContext().setAccessibleName(idfEnvConf.getPath());
-            panel.setOpaque(true);
-            panel.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
+            component.append(value.getVersion(), GRAY_ITALIC_SMALL_ATTRIBUTES);
+            return true;
+        }
 
-            Color bg = isSelected ? list.getSelectionBackground() : list.getBackground();
-            panel.setBackground(bg);
-
-            SimpleColoredComponent primary = new SimpleColoredComponent();
-            primary.setOpaque(false); // 透明背景，继承 panel 背景
-            primary.setIpad(JBUI.emptyInsets());
-            primary.append(idfEnvConf.getPath(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
-            SimpleColoredComponent secondary = new SimpleColoredComponent();
-            secondary.setOpaque(false);
-            secondary.setIpad(JBUI.emptyInsets()); // 更小内边距
-            secondary.append(idfEnvConf.getVersion(), GRAY_ITALIC_SMALL_ATTRIBUTES);
-            JPanel textPanel = new JPanel();
-            textPanel.setLayout(new BoxLayout(textPanel, BoxLayout.Y_AXIS));
-            textPanel.setOpaque(false);
-            textPanel.add(primary);
-            textPanel.add(secondary);
-
-            panel.add(textPanel, BorderLayout.CENTER);
-            return panel;
+        @Override
+        protected @Nullable String accessibleName(IdfEnvConf value) {
+            return value.getPath();
         }
     }
 }
