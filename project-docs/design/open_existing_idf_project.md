@@ -270,6 +270,26 @@ IDF 的 target 解析顺序（`tools/cmake/targets.cmake` 的 `__target_init`/`_
 
 改写 defaults 属于"修改用户文件"，只在用户确认且确实改选时发生；改写前保留原文件内容（不新增注释），只替换 `^\s*CONFIG_IDF_TARGET\s*=.*$` 一行；文件中没有该行时追加到末尾。
 
+### 6.7.1 已知限制：`-DIDF_TARGET` 模式下 `set-target` 二次切换会报错
+
+只有"根 `sdkconfig` 与 `sdkconfig.defaults` 都不含 target"时，才通过 profile 的 `generationOptions` 追加 `-DIDF_TARGET=<t>`。该参数会写入 CMake cache，并在**每次 configure** 时强制指定 target。
+
+如果之后用 IDF 默认的 `idf.py set-target <new>` 做二次切换：
+
+- `sdkconfig` 中的 `CONFIG_IDF_TARGET` 被改为 `<new>`；
+- profile 仍然传入旧的 `-DIDF_TARGET=<old>`；
+- `tools/cmake/targets.cmake` 的 `__target_init` 会发现 `IDF_TARGET` 与根 `sdkconfig` 的 `CONFIG_IDF_TARGET` 不一致，直接 `FATAL_ERROR`，导致 CMake configure 失败。
+
+因此 v1 的约定：
+
+| 场景 | 二次切换行为 |
+|------|--------------|
+| target 由 `sdkconfig` 固定 | 不传 `-DIDF_TARGET`，`set-target` 正常生效 |
+| target 由 `sdkconfig.defaults` 固定 | 不传 `-DIDF_TARGET`，`set-target` 正常生效 |
+| 两者都没有，使用 `-DIDF_TARGET` | target 被 profile 固定；需同步更新/移除 profile 的 `-DIDF_TARGET`，否则 configure 报错 |
+
+后续版本可在 `set-target` 成功后自动同步 profile 的 `-DIDF_TARGET`，或在检测到 profile 与 `sdkconfig` 不一致时提示用户选择以哪边为准。该限制来自 CMake cache 中 `-DIDF_TARGET` 的优先级，不是本功能引入的新行为。
+
 ### 6.8 build 目录：v1 只支持单层
 
 已定：v1 不允许子目录，输入校验为单层名字 `[A-Za-z0-9._-]+`。这样可绕开现有路径处理缺陷：
@@ -289,13 +309,15 @@ String rel = base.relativize(generationDir.toPath()).toString();
 <extensions defaultExtensionNs="com.intellij">
   <projectOpenProcessor id="IdfCMakeProjectOpenProcessor"
       implementation="org.btik.espidf.project.open.IdfProjectOpenProcessor"
-      order="before CMakeProjectOpenProcessor"/>
+      order="first, before CMakeProjectOpenProcessor"/>
 </extensions>
 <applicationListeners>
   <listener class="org.btik.espidf.project.open.IdfProjectOpenConfigurator"
             topic="com.intellij.openapi.project.ProjectManagerListener"/>
 </applicationListeners>
 ```
+
+CMake 处理器自身声明为 `order="first"`，单独写 `before CMakeProjectOpenProcessor` 会与 `first` 形成排序环并抛 `SortingException`（`Could not satisfy sorting requirements`）。本处理器必须同时声明 `first`，再用 `before` 约束排到 CMake 前面；该组合已在 CLion 2026.3 的 `LoadingOrder` 上验证。
 
 新 i18n key（`org_btik_espidf.properties` + `_zh_CN.properties`）：
 `idf.open.project.title`、`idf.open.project.toolchain`、`idf.open.project.build.dir`、`idf.open.project.build.dir.edit`、`idf.open.project.target.from.sdkconfig`、`idf.open.project.target.conflict`、`idf.open.project.toolchain.not.ready`。
@@ -319,7 +341,7 @@ String rel = base.relativize(generationDir.toPath()).toString();
 
 | 编号 | 风险 | 影响 | 缓解 |
 |------|------|------|------|
-| R1 | EP order 是否真的压过 CMake 的 `first` | 拦截不生效 | P0 日志验证；失败则 Plan B：Welcome/File 菜单加"Open ESP-IDF Project..."显式入口，普通 Open 不拦截 |
+| R1 | EP order 是否真的压过 CMake 的 `first` | 拦截不生效，或打开时抛 `SortingException` | 已验证：CMake 为 `first`，单独 `before` 会形成排序环；注册为 `first, before CMakeProjectOpenProcessor` 可稳定排在其前（已用 2026.3 `LoadingOrder` 验证） |
 | R2 | `projectOpened` 与 CMake 首次 configure 的先后 | 首次用默认 toolchain 配置 | P0 验证；备选 A/B/C 见 §6.4 |
 | R3 | Java 实现 suspend 方法 | 打开卡死/异常 | 尾调用委托（§6.2），不改平台 continuation 语义 |
 | R4 | 弹窗时机（非 EDT） | UI 异常 | `invokeAndWait` + dispatching 判断；CLI 不弹 |
@@ -330,11 +352,12 @@ String rel = base.relativize(generationDir.toPath()).toString();
 | R9 | CMake 内部 API 升级 | 编译失败 | 集中到 `IdfCmakeBridge` |
 | R10 | 只读/无权限目录、WSL/远程 | 写配置失败 | 打开前快速校验可写；失败降级为普通打开并通知 |
 | R11 | 弹窗期间关闭 IDE/切换项目 | pending 配置残留 | 带时间戳，`projectOpened` 消费；超时清理 |
+| R12 | `-DIDF_TARGET` 模式下 `set-target` 二次切换 | CMake configure FATAL_ERROR | v1 文档说明；切换 target 时同步更新/移除 profile 的 `-DIDF_TARGET`，或改用 sdkconfig/defaults 固定 target（见 §6.7.1） |
 
 ## 9. 实施步骤
 
 ### P0 验证（先做，决定最终方案）
-1. 注册 EP + `order="before CMakeProjectOpenProcessor"`，在 `canOpenProject` 打日志，验证打开 IDF 目录时先命中我们。
+1. 注册 EP，使用 `order="first, before CMakeProjectOpenProcessor"`（CMake 自身是 `first`，单独 `before` 会抛 `SortingException`），在 `canOpenProject` 打日志，验证打开 IDF 目录时先命中我们。
 2. 实现"尾调用委托"，验证返回 `Project` 或 `COROUTINE_SUSPENDED` 均能正常打开项目。
 3. 在 `projectOpened` 打时间戳，对比 CMake 首次 configure 开始时间；确认 profile 是否生效（看 `CMakeCache.txt` 的 `IDF_TARGET`）。
 4. 验证 openProjectAsync 返回 null 的平台行为（仅为决定"取消"语义）。
@@ -384,3 +407,4 @@ String rel = base.relativize(generationDir.toPath()).toString();
 3. **build 目录 v1 只支持单层名字**，默认 `build`，勾选"编辑"后才可改；子目录支持与路径修复留到后续（§6.8）。
 4. 本功能只作用于 toolchain 版入口；idfenv 版向导保持现状。
 5. **命令行 / `clion path` 打开不弹窗**：无人值守场景不能阻塞在弹窗上，按普通 CMake 流程直接打开、不写配置。此项为最终结论，不再保留"是否弹窗"的待定项。
+6. **`-DIDF_TARGET` 模式不支持 `set-target` 二次切换**：该模式下 profile 固定 target，`set-target` 修改 sdkconfig 后，`targets.cmake` 的 target 一致性校验会失败并 `FATAL_ERROR`；v1 接受该限制并在文档中说明，后续可自动同步 profile（§6.7.1）。
