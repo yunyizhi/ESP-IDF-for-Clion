@@ -66,9 +66,33 @@ public class ToolChainTool {
         return newEnvToolChain(envFile, null);
     }
 
+    public static Map<String, String> readLocalEnvironmentScript(String envFile, String name, ModalTaskOwner owner)
+            throws IOException, ExecutionException {
+        CPPToolchains.Toolchain toolchain = createLocalToolchain();
+        toolchain.setName(name);
+        toolchain.setEnvironment(envFile);
+        try {
+            return toolChainEnvByOwner(toolchain, owner);
+        } catch (RuntimeException e) {
+            // toolChainEnvByOwner wraps checked script errors in the progress task.
+            if (e.getCause() instanceof IOException io) {
+                throw io;
+            }
+            if (e.getCause() instanceof ExecutionException execution) {
+                throw execution;
+            }
+            throw e;
+        }
+    }
+
+    private static CPPToolchains.Toolchain createLocalToolchain() {
+        CPPToolchains.Toolchain toolchain = new CPPToolchains.Toolchain(OS.CURRENT);
+        toolchain.setToolSetKind(IS_WINDOWS ? CPPToolSet.Kind.SYSTEM_WINDOWS_TOOLSET : CPPToolSet.Kind.SYSTEM_UNIX_TOOLSET);
+        return toolchain;
+    }
+
     public static CPPToolchains.Toolchain newEnvToolChain(String envFile, @Nullable String name) {
-        CPPToolchains.Toolchain idfToolChain = new CPPToolchains.Toolchain(OS.CURRENT);
-        idfToolChain.setToolSetKind(IS_WINDOWS ? CPPToolSet.Kind.SYSTEM_WINDOWS_TOOLSET : CPPToolSet.Kind.SYSTEM_UNIX_TOOLSET);
+        CPPToolchains.Toolchain idfToolChain = createLocalToolchain();
         if (StringUtils.isEmpty(name)) {
             name = generateToolChainName(envFile);
         }

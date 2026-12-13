@@ -6,14 +6,12 @@ import com.google.gson.JsonObject;
 import com.google.common.reflect.TypeToken;
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
 import com.intellij.openapi.ui.ComboBox;
-import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.ui.ValidationInfo;
 import com.intellij.openapi.ui.VerticalFlowLayout;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.ui.SimpleColoredComponent;
 import com.intellij.ui.SimpleTextAttributes;
 import com.intellij.ui.components.JBPanel;
-import com.intellij.ui.components.JBTextField;
 import com.intellij.util.ui.JBUI;
 import org.apache.commons.lang3.StringUtils;
 import org.btik.espidf.ui.componets.DisabledEditor;
@@ -37,23 +35,15 @@ import static org.btik.espidf.util.I18nMessage.$i18n;
 import static org.btik.espidf.util.I18nMessage.$i18nF;
 import static org.btik.espidf.util.ListCellRendererAttr.GRAY_ITALIC_SMALL_ATTRIBUTES;
 
-public class EimDialog extends DialogWrapper {
+public class EimDialog extends ToolchainImportDialog {
     private static final String EIM_IDF_JSON = "eim_idf.json";
     private final TextFieldFileChooser eimToolsFolderBrowserButton = new TextFieldFileChooser();
-    private final JBTextField toolChainName = new JBTextField();
     private final ComboBox<EimIdfItemInfo> eimIdfItemInfoComboBox = new ComboBox<>();
 
     protected EimDialog(Component parent, @NotNull String title) {
-        super(parent, true);
-        this.setTitle(title);
+        super(parent, title);
         init();
     }
-
-    @Override
-    protected Action @NotNull [] createActions() {
-        return new Action[]{getOKAction(), getCancelAction()};
-    }
-
 
     @Override
     protected @Nullable JComponent createCenterPanel() {
@@ -112,10 +102,7 @@ public class EimDialog extends DialogWrapper {
         return super.doValidate();
     }
 
-    public String getToolChainName() {
-        return toolChainName.getText();
-    }
-
+    @Override
     public String getScriptPath() {
         Object selectedItem = eimIdfItemInfoComboBox.getSelectedItem();
         if (!(selectedItem instanceof EimIdfItemInfo eimIdfItemInfo)) {
