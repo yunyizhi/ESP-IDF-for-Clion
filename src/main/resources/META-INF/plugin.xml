@@ -68,7 +68,16 @@ Enables <a href="https://docs.espressif.com/projects/esp-idf/">ESP-IDF(Espressif
         <fileEditorProvider implementation="org.btik.espidf.toolwindow.tasks.web.SizeAnalysisPreviewEditorProvider"/>
         <mcpServer.mcpToolsProvider id="org_btik_espidf.tasks"
                 implementation="org.btik.espidf.toolwindow.tasks.mcp.EspIdfTasksMcpToolsProvider"/>
+        <projectOpenProcessor id="IdfCMakeProjectOpenProcessor"
+                              implementation="org.btik.espidf.project.open.IdfProjectOpenProcessor"
+                              order="first, before CMakeProjectOpenProcessor"/>
+        <applicationService serviceImplementation="org.btik.espidf.project.open.IdfOpenProjectConfigService"/>
+        <applicationService serviceImplementation="org.btik.espidf.project.open.IdfOpenProjectSettings"/>
     </extensions>
+    <applicationListeners>
+        <listener class="org.btik.espidf.project.open.IdfProjectOpenConfigurator"
+                  topic="com.intellij.openapi.project.ProjectManagerListener"/>
+    </applicationListeners>
     <projectListeners>
         <listener topic="com.jetbrains.cidr.cpp.cmake.workspace.CMakeWorkspaceListener"
                   class="org.btik.espidf.state.EspIdfCMakeStatusListener"/>

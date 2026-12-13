@@ -29,6 +29,7 @@ import org.btik.espidf.run.config.EspIdfRunConfigType;
 import org.btik.espidf.run.config.gdbinit.EspIdfGdbInitDebugRunConfigFactory;
 import org.btik.espidf.run.config.gdbinit.GdbSymbolsPathBox;
 import org.btik.espidf.run.config.model.GdbInitDebugConfigModel;
+import org.btik.espidf.project.open.IdfDebugRunConfigCreator;
 import org.btik.espidf.service.IdfProjectConfigService;
 import org.btik.espidf.service.IdfSysConfService;
 import org.btik.espidf.util.CmdTaskManager;
@@ -157,30 +158,7 @@ public abstract class GeneratorActions<T> {
     }
 
     protected void createDebugRunConfig() {
-        RunManager instance = RunManager.getInstance(project);
-        ConfigurationFactory[] configurationFactories = ConfigurationTypeUtil.findConfigurationType(EspIdfRunConfigType.class).getConfigurationFactories();
-        ConfigurationFactory configurationFactory = configurationFactories[0];
-        if (!(configurationFactory instanceof EspIdfGdbInitDebugRunConfigFactory )){
-            return;
-        }
-        RunnerAndConfigurationSettings idfDebug = instance.createConfiguration($i18n("esp.idf.debug.type"), configurationFactory);
-        RunConfiguration configuration = idfDebug.getConfiguration();
-        if (!(configuration instanceof EspIdfDebugRunConfig<?>)) {
-            return;
-        }
-
-        EspIdfDebugRunConfig<GdbInitDebugConfigModel> espIdfDebugRunConfig = (EspIdfDebugRunConfig<GdbInitDebugConfigModel>) configuration;
-        var debugConfigModel = new GdbInitDebugConfigModel();
-        espIdfDebugRunConfig.setConfigDataModel(debugConfigModel);
-        debugConfigModel.setBuildDir(IDF_CMAKE_BUILD_DIR);
-        debugConfigModel.setPath(IDF_CMAKE_BUILD_DIR + GdbSymbolsPathBox.GDB_INIT_PATH_IN_BUILD);
-        IdfSysConfService idfSysConfService = ApplicationManager.getApplication().getService(IdfSysConfService.class);
-        debugConfigModel.setGdbExe(idfSysConfService.getGdbExecutable(idfTarget));
-        instance.addConfiguration(idfDebug);
-        instance.setSelectedConfiguration(idfDebug);
-
-        IdfProjectConfigService idfProjectConfigService = project.getService(IdfProjectConfigService.class);
-        idfProjectConfigService.updateProfile(IDF_CMAKE_PROFILE_NAME);
+        IdfDebugRunConfigCreator.create(project, idfTarget, IDF_CMAKE_BUILD_DIR, IDF_CMAKE_PROFILE_NAME);
     }
 
     protected void moveTmpDir(Path idfGenerateTmpDir, Runnable nextTask) {

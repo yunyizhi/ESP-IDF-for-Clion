@@ -42,7 +42,7 @@ public class EimDialog extends ToolchainImportDialog {
     private final TextFieldFileChooser eimToolsFolderBrowserButton = new TextFieldFileChooser();
     private final ComboBox<EimIdfItemInfo> eimIdfItemInfoComboBox = new ComboBox<>();
 
-    protected EimDialog(Component parent, @NotNull String title) {
+    public EimDialog(Component parent, @NotNull String title) {
         super(parent, title);
         init();
     }
