@@ -111,23 +111,26 @@ public class IdfToolchainCacheManager implements IdfToolchainCacheService {
             return null;
         }
         Map<String, String> rawEnv = ToolChainTool.toolChainEnvByOwner(toolchain, owner);
+        IdfToolchainCacheEntry entry = createEntry(envFile, stamp, toolchain.getName(), rawEnv, owner);
+        put(entry);
+        return entry;
+    }
+
+    /** 根据已读取的环境构建条目，调用方可在确认后再写入缓存。 */
+    public static IdfToolchainCacheEntry createEntry(String envFile, String stamp, String name,
+                                                     Map<String, String> rawEnv, ModalTaskOwner owner) {
         String idfPath = rawEnv.get(IDF_PATH);
-        IdfToolchainCacheEntry entry;
-        if (StringUtils.isEmpty(idfPath)) {
-            // 无 IDF_PATH：非 ESP-IDF 工具链，记录标记避免反复试探
-            entry = new IdfToolchainCacheEntry(toolchain.getName(), null, null, null);
-            entry.setIdf(false);
-        } else {
-            String idfToolsPath = rawEnv.get(IDF_TOOLS_PATH);
-            String version = EnvironmentVarUtil.getIdfVersion(rawEnv, owner, toolchain.getName());
-            entry = new IdfToolchainCacheEntry(toolchain.getName(), version, idfPath, idfToolsPath);
+        IdfToolchainCacheEntry entry = new IdfToolchainCacheEntry(name, null, null, null);
+        if (StringUtils.isNotEmpty(idfPath)) {
             entry.setIdf(true);
+            entry.setIdfPath(idfPath);
+            entry.setIdfToolsPath(rawEnv.get(IDF_TOOLS_PATH));
             entry.setAdfPath(rawEnv.get(ADF_PATH));
+            entry.setIdfVersion(EnvironmentVarUtil.getIdfVersion(rawEnv, owner, name), true);
         }
         entry.setEnvFile(envFile);
         entry.setStamp(stamp);
         entry.setEnv(rawEnv);
-        put(entry);
         return entry;
     }
 

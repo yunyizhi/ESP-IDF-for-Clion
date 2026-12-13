@@ -18,6 +18,7 @@ import com.intellij.ui.components.JBPanel;
 import com.intellij.uiDesigner.core.GridLayoutManager;
 import com.jetbrains.cidr.cpp.toolchains.CPPToolchains;
 import org.apache.commons.lang3.StringUtils;
+import org.btik.espidf.conf.IdfToolchainCacheEntry;
 import org.btik.espidf.conf.LastChosenIdfToolchain;
 import org.btik.espidf.service.IdfSysConfService;
 import org.btik.espidf.service.IdfToolchainCacheService;
@@ -164,6 +165,17 @@ public class IdfProjectSettingsStep<T> extends ProjectSettingsStepBase<T> {
                 NotificationType.INFORMATION).notify(null);
     }
 
+    private void importToolchain(ToolchainImportDialog dialog) {
+        if (!dialog.showAndGet()) {
+            return;
+        }
+        IdfToolchainCacheEntry entry = dialog.getValidatedEntry();
+        CPPToolchains.Toolchain toolchain = ToolChainTool.newEnvToolChain(entry.getEnvFile(), dialog.getToolChainName());
+        entry.setName(toolchain.getName());
+        ApplicationManager.getApplication().getService(IdfToolchainCacheService.class).put(entry);
+        idfToolchainCombBox.selectToolchain(toolchain);
+    }
+
     class OpenEimDialogAction extends AnAction {
         private final Component dialogParent;
 
@@ -174,15 +186,7 @@ public class IdfProjectSettingsStep<T> extends ProjectSettingsStepBase<T> {
 
         @Override
         public void actionPerformed(@NotNull AnActionEvent anActionEvent) {
-            EimDialog eimDialog = new EimDialog(dialogParent, $i18n("idf.create.toolchain.by.eim"));
-            eimDialog.show();
-            if (eimDialog.getExitCode() != EimDialog.OK_EXIT_CODE) {
-                return;
-            }
-            String scriptPath = eimDialog.getScriptPath();
-            String toolChainName = eimDialog.getToolChainName();
-            CPPToolchains.Toolchain toolchain = ToolChainTool.newEnvToolChain(scriptPath, toolChainName);
-            idfToolchainCombBox.selectToolchain(toolchain);
+            importToolchain(new EimDialog(dialogParent, $i18n("idf.create.toolchain.by.eim")));
         }
     }
 
@@ -197,15 +201,7 @@ public class IdfProjectSettingsStep<T> extends ProjectSettingsStepBase<T> {
 
         @Override
         public void actionPerformed(@NotNull AnActionEvent anActionEvent) {
-            CustomScriptDialog customScript = new CustomScriptDialog(dialogParent, $i18n("idf.create.toolchain.by.custom.script"));
-            customScript.show();
-            if (customScript.getExitCode() != CustomScriptDialog.OK_EXIT_CODE) {
-                return;
-            }
-            String scriptPath = customScript.getScriptPath();
-            String toolChainName = customScript.getToolChainName();
-            CPPToolchains.Toolchain toolchain = ToolChainTool.newEnvToolChain(scriptPath, toolChainName);
-            idfToolchainCombBox.selectToolchain(toolchain);
+            importToolchain(new CustomScriptDialog(dialogParent, $i18n("idf.create.toolchain.by.custom.script")));
         }
     }
 }
