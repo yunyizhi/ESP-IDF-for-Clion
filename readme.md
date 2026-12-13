@@ -11,6 +11,8 @@
 
 [ESP-IDF-for-Clion](https://yunyizhi.github.io/ESP-IDF-for-Clion/)
 
+开发内部文档（需求设计、MCP 用例）见 [project-docs/](project-docs/README.md)。
+
 ### 功能
 
 #### 新建项目
