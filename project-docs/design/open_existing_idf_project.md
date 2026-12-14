@@ -270,25 +270,32 @@ IDF 的 target 解析顺序（`tools/cmake/targets.cmake` 的 `__target_init`/`_
 
 改写 defaults 属于"修改用户文件"，只在用户确认且确实改选时发生；改写前保留原文件内容（不新增注释），只替换 `^\s*CONFIG_IDF_TARGET\s*=.*$` 一行；文件中没有该行时追加到末尾。
 
-### 6.7.1 已知限制：`-DIDF_TARGET` 模式下 `set-target` 二次切换会报错
+### 6.7.1 `-DIDF_TARGET` 模式下 `set-target` 二次切换：set-target 成功后自动同步 profile
 
 只有"根 `sdkconfig` 与 `sdkconfig.defaults` 都不含 target"时，才通过 profile 的 `generationOptions` 追加 `-DIDF_TARGET=<t>`。该参数会写入 CMake cache，并在**每次 configure** 时强制指定 target。
 
-如果之后用 IDF 默认的 `idf.py set-target <new>` 做二次切换：
+如果之后用 IDF 默认的 `idf.py set-target <new>` 做二次切换，会出现冲突：
 
 - `sdkconfig` 中的 `CONFIG_IDF_TARGET` 被改为 `<new>`；
 - profile 仍然传入旧的 `-DIDF_TARGET=<old>`；
 - `tools/cmake/targets.cmake` 的 `__target_init` 会发现 `IDF_TARGET` 与根 `sdkconfig` 的 `CONFIG_IDF_TARGET` 不一致，直接 `FATAL_ERROR`，导致 CMake configure 失败。
 
-因此 v1 的约定：
+v1 已通过自动同步消除该限制：状态栏切换 target 走的就是 `idf.py -B <buildDir> set-target <t>`，所以在该进程**退出码为 0** 后，在 EDT 上移除目标 profile 的 `-DIDF_TARGET`，再写回 `CMakeSettings`。此后 target 完全由 `sdkconfig` 决定，不再与 profile 冲突。
+
+实现要点：
+
+- 入口是 `CheckBuildTypeAction`（状态栏 target 切换），同步逻辑在 `EspIdfProjectUtil.removeProfileTargetFlag(project, profileName)`；
+- 移除方式：`CMakeSettings.insertFlag(options, "-DIDF_TARGET", null)` 后再 `profile.withGenerationOptions(...)`，用 `settings.setProfiles(...)` 写回；profile 名取自当前选中 profile，找不到则取第一个；
+- 只在退出码为 0 时同步，失败时保持 profile 原样，避免改坏用户设置；
+- 只改选中 profile 的 generation options，不改写 `sdkconfig`/`sdkconfig.defaults`。
 
 | 场景 | 二次切换行为 |
 |------|--------------|
 | target 由 `sdkconfig` 固定 | 不传 `-DIDF_TARGET`，`set-target` 正常生效 |
 | target 由 `sdkconfig.defaults` 固定 | 不传 `-DIDF_TARGET`，`set-target` 正常生效 |
-| 两者都没有，使用 `-DIDF_TARGET` | target 被 profile 固定；需同步更新/移除 profile 的 `-DIDF_TARGET`，否则 configure 报错 |
+| 两者都没有，使用 `-DIDF_TARGET` | `set-target` 成功后插件自动移除 profile 的 `-DIDF_TARGET`，后续 configure 正常 |
 
-后续版本可在 `set-target` 成功后自动同步 profile 的 `-DIDF_TARGET`，或在检测到 profile 与 `sdkconfig` 不一致时提示用户选择以哪边为准。该限制来自 CMake cache 中 `-DIDF_TARGET` 的优先级，不是本功能引入的新行为。
+遗留情况：在插件外（终端）执行 `idf.py set-target` 不会触发同步，profile 仍保留旧 `-DIDF_TARGET`；此时需手动删除该参数，或在状态栏重新切换一次 target。该冲突来自 CMake cache 中 `-DIDF_TARGET` 的优先级，不是本功能引入的新行为。
 
 ### 6.8 build 目录：v1 只支持单层
 

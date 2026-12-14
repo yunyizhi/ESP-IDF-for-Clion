@@ -24,6 +24,7 @@ import org.btik.espidf.service.IdfEnvironmentService;
 import org.btik.espidf.service.IdfProjectConfigService;
 import org.btik.espidf.state.model.IdfProfileInfo;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.FileReader;
@@ -41,6 +42,7 @@ public class EspIdfProjectUtil {
     private static final String PROJECT_DESC_FILE_NAME = $sys("esp.idf.build.project.description");
     private static final String IDF_PATH = "idf_path";
     private static final String TARGET = "target";
+    private static final String IDF_TARGET_FLAG = "-DIDF_TARGET";
 
     public static void switchProfileTarget(@NotNull Project project, @NotNull String profileName) {
         RunManager runManager = RunManager.getInstance(project);
@@ -147,6 +149,42 @@ public class EspIdfProjectUtil {
         String romElfDir = environments.get(ESP_ROM_ELF_DIR);
         customDebugConfigModel.setRomElfDir(romElfDir);
         return customDebugConfigModel;
+    }
+
+    /**
+     * 移除指定 CMake profile 的 generation options 里的 {@code -DIDF_TARGET}。
+     * <p>
+     * {@code idf.py set-target} 成功后根 sdkconfig 已记录新的 {@code CONFIG_IDF_TARGET}，
+     * 若 profile 仍保留旧的 {@code -DIDF_TARGET}，下一次 configure 会被 targets.cmake 的
+     * {@code __target_init} 判定为不一致并 FATAL_ERROR。移除后 target 完全跟随 sdkconfig。
+     *
+     * @param profileName 目标 profile 名，为空或找不到时取第一个 profile
+     * @return 是否真正修改了 profile
+     */
+    public static boolean removeProfileTargetFlag(@NotNull Project project, @Nullable String profileName) {
+        CMakeSettings settings = CMakeSettings.getInstance(project);
+        List<CMakeSettings.Profile> profiles = settings.getProfiles();
+        if (profiles.isEmpty()) {
+            return false;
+        }
+        int index = 0;
+        for (int i = 0; i < profiles.size(); i++) {
+            if (Objects.equals(profiles.get(i).getName(), profileName)) {
+                index = i;
+                break;
+            }
+        }
+        CMakeSettings.Profile profile = profiles.get(index);
+        String options = profile.getGenerationOptions();
+        String newOptions = CMakeSettings.insertFlag(options, IDF_TARGET_FLAG, null);
+        if (Objects.equals(StringUtils.trimToEmpty(options), StringUtils.trimToEmpty(newOptions))) {
+            return false;
+        }
+        List<CMakeSettings.Profile> updated = new ArrayList<>(profiles);
+        updated.set(index, profile.withGenerationOptions(newOptions));
+        settings.setProfiles(updated);
+        log.info("remove " + IDF_TARGET_FLAG + " from cmake profile: " + profile.getName());
+        return true;
     }
 
     public static List<IdfProfileInfo> getIdfProfiles(Project project, IdfProjectConfigService projectConfigService) {

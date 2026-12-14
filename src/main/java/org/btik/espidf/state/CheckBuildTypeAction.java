@@ -16,6 +16,7 @@ import org.btik.espidf.service.IdfProjectConfigService;
 import org.btik.espidf.state.model.IdfProfileInfo;
 import org.btik.espidf.util.CmdTaskManager;
 import org.btik.espidf.util.EnvironmentVarUtil;
+import org.btik.espidf.util.EspIdfProjectUtil;
 import org.btik.espidf.util.SysConf;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -57,6 +58,9 @@ public class CheckBuildTypeAction extends AnAction implements DumbAware {
         if (currentProfileInfo != null && Objects.equals(currentProfileInfo.getTarget(), chipTarget)) {
             return;
         }
+        String profileName = currentProfileInfo == null
+                ? idfProjectConfigService.getProjectConfig().getCmakeProfile()
+                : currentProfileInfo.getDisplayName();
         Map<String, String> envs = project.getService(IdfEnvironmentService.class).getEnvironments();
         String idfFullPath = EnvironmentVarUtil.findIdfFullPath(envs);
         if (EnvironmentVarUtil.checkIdfPyNotFound(idfFullPath, project)) {
@@ -82,7 +86,15 @@ public class CheckBuildTypeAction extends AnAction implements DumbAware {
                     EspIdfIcon.IDF_16_16, commandLine);
             idfConsoleRunProfile.setUseOutFilter(true);
             CmdTaskManager.execute(project, idfConsoleRunProfile,
-                    new ProcessEventAdaptor().withProcessTerminatedCb((event) -> ApplicationManager.getApplication().invokeLater(callback)));
+                    new ProcessEventAdaptor().withProcessTerminatedCb((event) -> {
+                        if (event.getExitCode() == 0) {
+                            // set-target 成功后 sdkconfig 已记录新 target，同步移除 profile 的 -DIDF_TARGET，
+                            // 否则下一次 configure 会因 IDF_TARGET 与 sdkconfig 不一致而失败
+                            ApplicationManager.getApplication().invokeLater(() ->
+                                    EspIdfProjectUtil.removeProfileTargetFlag(project, profileName));
+                        }
+                        ApplicationManager.getApplication().invokeLater(callback);
+                    }));
         } catch (ExecutionException exception) {
             throw new RuntimeException(exception);
         }
